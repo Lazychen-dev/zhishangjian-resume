@@ -1,0 +1,25 @@
+node_modules/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+
+# 本地宣传素材、录屏和设计导出
+/promo/
+/纸上见.svg
+*.mp4
+*.mov
+*.wav
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+
+# 简历、个人资料和放在项目根目录的 JSON 备份
+/private/
+*.pdf
+*.docx
+/*.json
+!/package.json
+!/package-lock.json

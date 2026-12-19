@@ -1,0 +1,8 @@
+{
+  "name": "zhishangjian-resume",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node server.js", "start": "node server.js" },
+  "dependencies": { "playwright-core": "1.63.0" }
+}

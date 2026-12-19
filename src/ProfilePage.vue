@@ -1,7 +1,8 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { personal } from '../model.js'
-import { blankProfile, hasProfile, loadProfile, saveProfile } from './profile.js'
+import { computed, nextTick, ref, watch } from 'vue'
+import { kinds, makeSection, newKey, personal } from '../model.js'
+import { blankProfile, hasProfile, loadProfile, optionalKinds, saveProfile } from './profile.js'
+import ProfileSection from './ProfileSection.vue'
 import { resizePhoto } from './photo.js'
 
 defineProps({ inGallery: Boolean })
@@ -14,16 +15,38 @@ const photoError = ref('')
 const uploading = ref(false)
 const photoInput = ref(null)
 const person = computed(() => doc.value.person)
-const education = computed(() => doc.value.sections.find(s => s.kind === 'edu').items[0])
-const hints = {
-  skills: '常用的技术、工具和熟练程度',
-  work: '公司、职位、时间，以及你负责的工作和成果',
-  project: '项目名称、你的职责、用过的技术和解决的问题',
-  awards: '证书名称、获奖时间或等级',
-  summary: '想让招聘方了解的优势和职业方向',
+const fields = ref(null)
+const adding = ref(false)
+const available = computed(() => optionalKinds.filter(kind =>
+  kind === 'custom' || !doc.value.sections.some(s => s.kind === kind)))
+function jumpTo(id, edit = false) {
+  const section = fields.value.querySelector('[data-section="' + id + '"]')
+  if (!section) return
+  section.scrollIntoView({ block: 'start' })
+  const target = edit ? section.querySelector('input,textarea') : section
+  target.focus({ preventScroll: true })
 }
-const labels = { work: '实习与工作经历', summary: '个人简介' }
-const experiences = computed(() => doc.value.sections.filter(s => s.kind !== 'edu'))
+function navigate(event) {
+  adding.value = false
+  const id = event.target.value
+  event.target.value = ''
+  nextTick(() => jumpTo(id))
+}
+async function addSection(kind) {
+  const sections = doc.value.sections
+  const section = makeSection(kind, newKey())
+  if (kind === 'custom') section.repeated = true
+  const index = kind === 'intern' ? sections.findIndex(s => s.kind === 'work') + 1 : sections.length
+  sections.splice(index, 0, section)
+  adding.value = false
+  await nextTick()
+  jumpTo(section.id, true)
+}
+function removeSection(section) {
+  const filled = section.items.some(item => Object.values(item).some(v => v.trim()))
+  if (filled && !confirm('移除「' + section.name + '」及其中的资料？已保存的简历会保留。')) return
+  doc.value.sections.splice(doc.value.sections.indexOf(section), 1)
+}
 try {
   const stored = loadProfile()
   if (stored) {
@@ -44,7 +67,7 @@ function persist() {
     error.value = '保存失败，请检查浏览器剩余空间，保留此页并重试。'
   }
 }
-watch(doc, persist, { deep: true, flush: 'sync' })
+watch(doc, persist, { deep: true })
 
 async function upload(event) {
   const file = event.target.files[0]
@@ -85,8 +108,27 @@ function reset() {
         </button>
       </div>
       <div class="profile-grid">
-        <div class="profile-fields">
-          <section>
+        <div class="profile-fields" ref="fields">
+          <div class="profile-nav" @keydown.esc="adding = false">
+            <div>
+              <select aria-label="跳转到资料模块" @change="navigate">
+                <option value="" disabled selected>快速定位</option>
+                <option value="basic">基本信息</option>
+                <option v-for="s in doc.sections" :key="s.id" :value="s.id">
+                  {{ s.kind === 'summary' ? '个人简介' : s.name || kinds[s.kind][0] }}
+                </option>
+              </select>
+              <button v-if="doc.sections.length < 40" class="btn" :aria-expanded="adding" @click="adding = !adding">
+                <Icon :name="adding ? 'x' : 'plus'" :size="15" />{{ adding ? '收起选项' : '添加资料模块' }}
+              </button>
+            </div>
+            <div v-if="adding" class="profile-options">
+              <button v-for="kind in available" :key="kind" class="btn" @click="addSection(kind)">
+                <Icon name="plus" :size="15" />{{ kinds[kind][0] }}
+              </button>
+            </div>
+          </div>
+          <section data-section="basic" tabindex="-1">
             <h2><Icon name="user" />基本信息</h2>
             <div class="profile-form">
               <label v-for="key in ['name','role','phone','email','city','years']" :key="key">
@@ -96,34 +138,25 @@ function reset() {
                   :placeholder="({name:'你的姓名',role:'例如，后端开发工程师',phone:'常用联系电话',email:'常用邮箱',city:'当前所在城市',years:'例如，2027 届毕业生或 3 年'})[key]" />
               </label>
             </div>
-            <details :open="!!(person.site || person.gender || person.birth || person.age || person.status)">
+            <details :open="!!(person.more.length || person.site || person.gender || person.birth || person.age || person.status)">
               <summary>更多信息</summary>
               <div class="profile-form">
                 <label v-for="key in ['site','gender','birth','age','status']" :key="key">
                   {{ personal[key] }}<input v-model="person[key]" maxlength="160" :placeholder="key === 'site' ? 'https://' : '选填'" />
                 </label>
               </div>
+              <div v-for="(field, i) in person.more" :key="i" class="profile-extra">
+                <label>字段名称<input v-model="field.key" maxlength="20" placeholder="例如，GitHub" /></label>
+                <label>字段内容<input v-model="field.value" maxlength="160" placeholder="填写展示内容" /></label>
+                <button class="ico" :aria-label="'移除自定义信息 ' + (i + 1)" @click="person.more.splice(i, 1)"><Icon name="trash" :size="16" /></button>
+              </div>
+              <button class="profile-add" :disabled="person.more.length >= 15" @click="person.more.push({ key: '', value: '' })">
+                <Icon name="plus" :size="15" />添加自定义信息
+              </button>
             </details>
           </section>
-          <section>
-            <h2><Icon name="edu" />教育背景</h2>
-            <div class="profile-form">
-              <label>学校名称<input v-model="education.title" maxlength="160" placeholder="毕业院校或在读学校" /></label>
-              <label>专业及学历<input v-model="education.sub" maxlength="160" placeholder="专业 · 学历" /></label>
-              <label>入学时间<input v-model="education.from" maxlength="160" placeholder="例如，2022.09" /></label>
-              <label>毕业时间<input v-model="education.to" maxlength="160" placeholder="例如，2026.06 或至今" /></label>
-            </div>
-            <label>教育经历补充<textarea v-model="education.text" rows="2" maxlength="20000" placeholder="主修课程、成绩、其他教育经历等" /></label>
-          </section>
-          <section>
-            <h2><Icon name="job" />经历与技能</h2>
-            <p>可以分行记录多段经历，AI 会根据岗位要求挑选相关内容。</p>
-            <label v-for="section in experiences" :key="section.id">
-              {{ labels[section.kind] || section.name }}
-              <textarea v-model="section.items[0].text" :rows="['work','project'].includes(section.kind) ? 4 : 2"
-                maxlength="20000" :placeholder="hints[section.kind]" />
-            </label>
-          </section>
+          <ProfileSection v-for="section in doc.sections" :key="section.id" :section="section"
+            :optional="optionalKinds.includes(section.kind)" @remove="removeSection(section)" />
         </div>
         <aside class="profile-aside">
           <section>
@@ -145,9 +178,9 @@ function reset() {
             </div>
             <div v-else class="profile-access">
               <h3><Icon name="sparkles" :size="16" />内置 AI 可读取</h3>
-              <p>求职意向、所在城市、工作经验、教育背景及经历与技能。开始生成时才会提供给所选模型。</p>
+              <p>生成时，所选模型可读取求职意向、城市、工作经验，以及各资料模块的内容和链接。</p>
               <h3><Icon name="shield" :size="16" />仅在本机填写</h3>
-              <p>姓名、手机、邮箱、照片和更多信息会直接填入简历。请避免在经历正文重复填写联系方式。</p>
+              <p>姓名、手机、邮箱、照片和「更多信息」由浏览器直接填入简历。请避免在经历正文重复填写联系方式。</p>
             </div>
             <button v-if="inGallery" class="btn" :disabled="uploading" @click="emit('finish')">返回模板库</button>
             <a v-else-if="saved && !uploading" href="#agent" class="btn blue">用我的资料制作简历<Icon name="arrow" /></a>

@@ -1,5 +1,8 @@
 import { createDoc, parseDoc, personal } from '../model.js'
 
+// The first six sections are also the original single-entry profile format.
+export const optionalKinds = ['intern', 'school', 'portfolio', 'certificates', 'languages', 'papers', 'volunteer', 'interests', 'custom']
+
 const key = 'zhishangjian.profile.v1'
 
 export function blankProfile() {
@@ -9,7 +12,8 @@ export function blankProfile() {
 }
 
 export function hasProfile(doc) {
-  return Boolean(doc.person.photo || Object.keys(personal).some(k => doc.person[k].trim()) ||
+  return Boolean(doc.person.photo || doc.person.more.some(item => item.key.trim() || item.value.trim()) ||
+    Object.keys(personal).some(k => doc.person[k].trim()) ||
     doc.sections.some(s => s.items.some(item => Object.values(item).some(value => value.trim()))))
 }
 
@@ -17,9 +21,8 @@ export function loadProfile() {
   const stored = localStorage.getItem(key)
   if (!stored) return null
   const doc = parseDoc(stored)
-  const expected = blankProfile().sections
-  if (doc.sections.length !== expected.length ||
-      expected.some((s, i) => doc.sections[i].kind !== s.kind || doc.sections[i].items.length !== 1))
+  // parseDoc validates every entry and its limits. Preserve older free-text items as entered.
+  if (blankProfile().sections.some(base => !doc.sections.some(s => s.kind === base.kind)))
     throw Error('个人资料格式不正确')
   return doc
 }

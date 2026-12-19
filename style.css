@@ -1589,6 +1589,33 @@ dialog.cat-profile-dialog{width:min(1120px,95vw);padding:0;background:var(--surf
 #profile section{min-width:0;background:white;padding:25px;border-radius:18px;border:1px solid var(--stroke);box-shadow:var(--shadow-xs)}
 .profile-fields h2{font-size:17px;margin-bottom:4px}
 .profile-fields h2 svg,.profile-aside h3 svg{color:var(--blue)}
+.profile-nav{position:sticky;top:0;z-index:1;background:var(--surface-warm);padding:10px 0;margin:-10px 0}
+.profile-nav>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.profile-nav select{min-width:0;width:140px;padding:0 10px;border:1px solid var(--stroke);border-radius:9px;background:white;cursor:pointer}
+.profile-nav select,.profile-nav .btn{font-size:13px;height:36px}
+.profile-nav .btn{padding-inline:12px}
+.profile-nav .btn[aria-expanded]{color:var(--blue)}
+.profile-nav .profile-options{justify-content:flex-start;flex-wrap:wrap;margin-top:10px;max-height:40vh;overflow:auto}
+.profile-fields section,.profile-fields input,.profile-fields textarea{scroll-margin-top:70px}
+.cat-profile-dialog .profile-nav{position:static}
+.cat-profile-dialog .profile-fields :is(section,input,textarea){scroll-margin-top:130px}
+.profile-section-head,.profile-entry-tools{display:flex;align-items:center;gap:8px}
+.profile-section-head{justify-content:space-between}
+.profile-section-head h2{overflow-wrap:anywhere}
+.profile-section-head small{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap}
+.profile-entry+.profile-entry{margin-top:18px;border-top:1px solid var(--stroke);padding-top:10px}
+.profile-entry-tools{margin-top:8px;gap:4px}
+.profile-entry-tools strong{font-size:13px;margin-right:auto;color:var(--text)}
+.profile-add{margin-top:14px;border:1px dashed #bfcae8;border-radius:9px;background:#f6f9ff;width:100%;font-size:13px;min-height:37px;color:var(--blue);white-space:normal;overflow-wrap:anywhere}
+.profile-add:hover{background:var(--blue-soft)}
+.profile-extra{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;align-items:end;gap:8px}
+.profile-extra .ico{margin-bottom:6px}
+@media(max-width:530px){
+  .profile-extra{grid-template-columns:minmax(0,1fr) auto}
+  .profile-extra label{grid-column:1}
+  .profile-extra button{grid-column:2;grid-row:2}
+  .profile-options .btn{flex:auto}
+}
 .profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
 .profile-fields label{font-size:13px;font-weight:550;display:block;min-width:0;margin-top:17px}
 .profile-fields input,.profile-fields textarea{font-weight:400;width:100%;display:block;line-height:1.6;font-size:14px;margin-top:7px;border:1px solid var(--stroke-strong);border-radius:9px;padding:9px 12px;background:#fcfcfd;resize:vertical}

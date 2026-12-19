@@ -9,6 +9,12 @@ import { catalog, createDoc } from '../model.js'
 
 // A local Chat Completions peer exercises the real Pi loop without sending data to a provider.
 const requests = []
+const directionAttempts = []
+const perspectives = {
+  'AI 应用开发': '接入模型，并通过流式响应展示生成结果。',
+  'Java 后端开发': '用 Java 实现订单接口，优化数据库分页查询。',
+  '软件测试': '维护订单回归用例，核对分页接口的返回结果。',
+}
 const peer = createServer(async (req, res) => {
   let raw = ''
   for await (const part of req) raw += part
@@ -23,7 +29,15 @@ const peer = createServer(async (req, res) => {
   const qa = result(3)?.id
   const dev = result(4)?.id
   const reviewing = body.messages.some(m => m.role === 'user' && JSON.stringify(m.content).includes('以下新稿仍与原稿'))
-  const next = [
+  const target = body.messages.find(m => m.role === 'user')?.content.match(/目标岗位为「([^」]+)」/)?.[1]
+  if (target && !previous.length) directionAttempts.push(target)
+  const skip = target === '软件测试' && directionAttempts.filter(role => role === target).length === 1
+  const next = target ? [
+    ['get_profile', {}],
+    !skip && ['create_resume', { title: '定制稿', role: target }],
+    ['update_section', { id: result(1)?.id, kind: 'project', items: [{ title: '订单系统', text: perspectives[target] }] }],
+    ['check_layout', { id: result(1)?.id }],
+  ][previous.length] : [
     ['get_profile', {}],
     ['list_templates', {}],
     ['list_templates', { ids: ['glacier', 'folio'] }],
@@ -173,7 +187,8 @@ try {
   await page.getByRole('link', { name: '个人中心' }).click()
   for (const [label, value] of Object.entries({
     姓名: '林溪', 手机号码: '13700000000', 电子邮箱: 'lin@example.org', 求职意向: '测试开发',
-    所在城市: '成都', 工作经验: '两年', 学校名称: '示例学院', 项目经历: '维护订单回归用例',
+    所在城市: '成都', 工作经验: '两年', 学校名称: '示例学院',
+    项目经历: '维护订单回归用例，用 Java 实现订单接口并优化分页，接入模型并展示流式结果。',
   })) await profile.getByLabel(label, { exact: true }).fill(value)
   await page.reload()
   assert.equal(await profile.getByLabel('姓名').inputValue(), '林溪')
@@ -197,6 +212,40 @@ try {
   assert.doesNotMatch(JSON.stringify(requests), /林溪|13700000000|lin@example.org/)
   assert.match(await papers.first().innerText(), /林溪/)
   assert.match(await papers.first().innerText(), /13700000000/)
+  // Start from a fresh workspace. One skipped target must not erase the other results.
+  await page.reload()
+  assert.equal(await field('简历来源').inputValue(), 'profile')
+  await toggle('内置 AI').click()
+  await field('Base URL').fill('http://127.0.0.1:' + peer.address().port + '/v1')
+  await field('模型 ID').fill('local-test')
+  await field('API Key').fill('fake-test-model-key')
+  assert.equal(await field('生成要求').inputValue(), '')
+  for (const name of ['AI 应用开发', '软件测试', 'Java 后端开发'])
+    await area.getByRole('button', { name, exact: true }).click()
+  const startRequest = requests.length
+  await area.getByText('生成 3 份简历', { exact: true }).click()
+  await area.getByRole('status').filter({ hasText: '已生成 2 / 3 份' }).waitFor({ timeout: 25000 })
+  assert.equal(await papers.count(), 2)
+  const firstTwo = await papers.allInnerTexts()
+  await area.getByRole('button', { name: '重试软件测试' }).click()
+  await area.getByRole('status').filter({ hasText: '已生成 3 / 3 份' }).waitFor()
+  assert.deepEqual(directionAttempts, ['AI 应用开发', '软件测试', 'Java 后端开发', '软件测试'])
+  assert.equal(await papers.count(), 3)
+  assert.deepEqual((await papers.allInnerTexts()).slice(0, 2), firstTwo)
+  for (const [role, content] of Object.entries(perspectives)) {
+    const draft = papers.filter({ hasText: role + '简历' })
+    assert.equal(await draft.count(), 1)
+    assert.ok((await draft.innerText()).includes(content))
+    assert.match(await draft.innerText(), /林溪/)
+  }
+  const runs = requests.slice(startRequest).filter(r => r.body.messages.filter(m => m.role === 'tool').length === 1)
+  assert.equal(runs.length, 4)
+  for (const request of runs) {
+    const input = JSON.parse(request.body.messages.find(m => m.role === 'tool').content)
+    assert.deepEqual(input, facts)
+  }
+  assert.doesNotMatch(JSON.stringify(requests), /林溪|13700000000|lin@example.org/)
+  console.log('刷新后直接选择三个岗位，独立复用完整资料，漏稿检测和单岗重试通过')
   await area.getByText('编辑个人资料').click()
   page.once('dialog', dialog => dialog.accept())
   await profile.getByText('清空个人资料').click()

@@ -1631,6 +1631,19 @@ dialog.builder{width:min(868px,94vw);padding:26px 28px 22px;max-height:92dvh}
 }
 .agent-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .agent-controls .btn{margin-top:14px;width:100%}
+.direction-picker{margin:17px 0 0;padding:0;border:0;min-width:0}
+.direction-picker legend{padding:0;font-size:13px;font-weight:600}
+.direction-options{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.direction-options button{border:1px solid var(--stroke-strong);border-radius:14px;padding:5px 9px;font-size:12px;gap:3px;white-space:normal;overflow-wrap:anywhere}
+.direction-options button[aria-pressed=true]{background:var(--blue-soft);color:var(--blue);border-color:#aac0fb}
+.direction-custom{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.agent-controls .direction-custom :is(.btn,input){margin:0;height:36px}
+.direction-job{margin-top:10px;padding:10px;background:#f6f8fc;border-radius:9px;font-size:12px;overflow-wrap:anywhere}
+.direction-job .between{gap:7px}
+.direction-job span{white-space:nowrap;color:var(--text)}
+.direction-job strong{flex:1}
+.direction-job details{padding:0;margin-top:6px;border:none;background:none}
+.direction-job summary{font-size:12px;color:var(--muted)}
 .agent-switch{width:38px;height:23px;border-radius:20px;padding:3px;justify-content:start;background:#d6dbe3}
 .agent-switch:before{content:"";width:17px;height:17px;border-radius:100%;background:white;box-shadow:var(--shadow-sm)}
 .agent-switch[aria-checked=true]{justify-content:end;background:var(--blue)}

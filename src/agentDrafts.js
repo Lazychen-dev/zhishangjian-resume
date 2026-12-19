@@ -40,7 +40,7 @@ function measure(draft, source, accessible) {
     const pages = renderSheets(doc, root)
     const lastPageCharacters = root.lastElementChild?.textContent.trim().length || 0
     if (pages > 1 && lastPageCharacters < 120) issues.push('末页内容较少，请优先合并重复表述。')
-    return { pages, lastPageCharacters, issues, originalBody, duplicateBody: Boolean(duplicates.length) }
+    return { pages, lastPageCharacters, issues, hasBody: Boolean(body), originalBody, duplicateBody: Boolean(duplicates.length) }
   } finally {
     root.remove()
   }

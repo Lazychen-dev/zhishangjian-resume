@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, onActivated, onDeactivated, reactive, ref } from 'vue'
-import { createDoc, parseDoc, sampleIssues, shelf } from '../model.js'
+import { catalog, createDoc, parseDoc, sampleIssues, shelf } from '../model.js'
+import { directionPrompt, directionTask } from './agentDirections.js'
 import { connect } from './agentConnection.js'
 import { draftTool } from './agentDrafts.js'
 import { loadProfile } from './profile.js'
@@ -15,6 +16,23 @@ const source = ref(createDoc(false))
 const profile = ref(null)
 const fromProfile = computed(() => sourceId.value === 'profile')
 const notes = ref('')
+const directions = ref([])
+const jobs = ref([])
+const customRole = ref('')
+const shortcuts = ['AI 应用开发', 'Java 后端开发', '全栈开发', '软件测试', '前端开发']
+const roleChoices = computed(() => [...new Set([...shortcuts, ...directions.value])])
+
+function toggleRole(role) {
+  directions.value = directions.value.includes(role)
+    ? directions.value.filter(r => r !== role)
+    : [...directions.value, role]
+}
+
+function addRole() {
+  const role = customRole.value.trim()
+  if (role && !directions.value.includes(role)) toggleRole(role)
+  customRole.value = ''
+}
 const warning = ref('')
 const drafts = reactive([])
 const enabled = ref(false)
@@ -37,6 +55,10 @@ const sample = computed(() => sampleIssues(source.value, true).length > 0)
 let aiGroup = crypto.randomUUID()
 
 function selectSource() {
+  directions.value = []
+  jobs.value = []
+  customRole.value = ''
+  states.ai.status = states.ai.error = states.ai.text = ''
   aiGroup = crypto.randomUUID()
   warning.value = ''
   source.value = createDoc(false)
@@ -64,6 +86,10 @@ onActivated(() => {
 })
 
 function stop(kind) {
+  if (kind === 'ai') {
+    for (const job of jobs.value)
+      if (['等待中', '生成中'].includes(job.status)) job.status = '已停止'
+  }
   controllers[kind]?.abort()
   delete controllers[kind]
   const state = states[kind]
@@ -86,14 +112,11 @@ onDeactivated(() => {
   stop('mcp')
 })
 
-async function start(kind) {
+async function start(kind, retry = null) {
   const state = states[kind]
-  if (state.busy || !available || (kind === 'mcp' && fromProfile.value)) return
+  if (state.busy || !available || sample.value || (kind === 'mcp' && fromProfile.value)) return
+  const batchMode = kind === 'ai' && fromProfile.value && (retry || directions.value.length)
   const controller = controllers[kind] = new AbortController()
-  const group = kind === 'ai' ? aiGroup : crypto.randomUUID()
-  const input = parseDoc(source.value)
-  const extra = notes.value
-  let changes = 0
   state.busy = true
   state.status = '正在连接…'
   state.error = ''
@@ -101,36 +124,47 @@ async function start(kind) {
   copied.value = false
   focus.value = ''
   try {
-    await connect(kind, kind === 'ai' ? ai : {}, controller.signal, message => {
-      if (message.type === 'connected') {
-        if (kind === 'mcp') state.token = message.token
-        state.status = kind === 'ai' ? '正在分析岗位与资料…' : '已开启，等待客户端调用'
-      } else if (message.type === 'tool') {
-        const result = draftTool(drafts, group, input, extra, message.name, message.args)
-        state.status = activity[message.name]
-        if (['create_resume', 'update_section'].includes(message.name)) changes++
-        if (message.name === 'check_layout') {
-          const draft = drafts.find(d => d.id === message.args.id)
-          if (draft) draft.review = result.issues
-        }
-        if (message.name === 'get_profile' && fromProfile.value && kind === 'ai') {
-          result.city = input.person.city
-          result.years = input.person.years
-        }
-        return result
-      } else if (message.type === 'review') {
-        state.text = ''
-        state.status = '发现重复正文，正在按岗位复核…'
-      } else if (message.type === 'text') state.text += message.text
-      else if (message.type === 'error') state.error = message.text
-      else if (message.type === 'done') {
-        state.status = changes ? '生成结束，请核对后保存' : '本次未修改草稿'
-        if (!changes && !state.text) state.error = '模型未返回内容，请检查是否支持流式工具调用。'
+    if (fromProfile.value) {
+      const latest = loadProfile()
+      if (!latest) throw Error('未找到个人资料，请重新选择资料来源。')
+      source.value = latest
+    }
+    const input = parseDoc(source.value)
+    const extra = notes.value
+    if (!batchMode) {
+      if (kind === 'ai') jobs.value = []
+      await runRequest(kind, controller.signal, input, extra)
+      return
+    }
+    if (!retry) {
+      if (directions.value.length + drafts.length > 12)
+        throw Error('临时草稿最多 12 份，请先保存并移除部分草稿。')
+      jobs.value = directions.value.map(role => ({ role, status: '等待中', id: '', result: '' }))
+    }
+    const queue = retry ? [retry] : jobs.value
+    for (const job of queue) {
+      controller.signal.throwIfAborted()
+      job.status = '生成中'
+      job.result = ''
+      state.status = '正在生成 · ' + job.role
+      state.text = ''
+      try {
+        await runRequest(kind, controller.signal, input, extra, job)
+        controller.signal.throwIfAborted()
+        job.status = '已生成'
+        job.result = state.text
+      } catch (error) {
+        if (controller.signal.aborted) throw error
+        job.status = '待重试'
+        job.result = error.message + (state.text ? '\n' + state.text : '')
       }
-    })
+      state.text = ''
+    }
+    const count = jobs.value.filter(job => job.status === '已生成').length
+    state.status = '已生成 ' + count + ' / ' + jobs.value.length + ' 份' +
+      (count === jobs.value.length ? '，请核对后保存' : '，未完成的方向可单独重试')
   } catch (error) {
-    if (!controller.signal.aborted && !state.error)
-      state.error = error.message || '连接失败，请检查本机服务。'
+    if (!controller.signal.aborted) state.error = error.message || '连接失败，请检查本机服务。'
   } finally {
     if (controllers[kind] === controller) {
       delete controllers[kind]
@@ -139,6 +173,45 @@ async function start(kind) {
       if (kind === 'mcp') state.token = ''
     }
   }
+}
+
+async function runRequest(kind, signal, input, extra, job) {
+  const state = states[kind]
+  const group = kind === 'ai' ? aiGroup : crypto.randomUUID()
+  const config = kind === 'ai' ? { ...ai } : {}
+  if (job) config.prompt = directionPrompt(job.role, ai.prompt)
+  const task = job && directionTask(job, drafts, group, input, extra)
+  let changes = 0
+  await connect(kind, config, signal, message => {
+    if (message.type === 'connected') {
+      if (kind === 'mcp') state.token = message.token
+      if (!job) state.status = kind === 'ai' ? '正在分析岗位与资料…' : '已开启，等待客户端调用'
+    } else if (message.type === 'tool') {
+      const result = task ? task.call(message.name, message.args)
+        : draftTool(drafts, group, input, extra, message.name, message.args)
+      state.status = (job ? job.role + ' · ' : '') + activity[message.name]
+      if (['create_resume', 'update_section'].includes(message.name)) changes++
+      if (message.name === 'check_layout') {
+        const draft = drafts.find(d => d.id === message.args.id)
+        if (draft) draft.review = result.issues
+      }
+      if (message.name === 'get_profile' && fromProfile.value && kind === 'ai') {
+        result.city = input.person.city
+        result.years = input.person.years
+      }
+      return result
+    } else if (message.type === 'review') {
+      state.text = ''
+      state.status = '发现重复正文，正在按岗位复核…'
+    } else if (message.type === 'text') state.text += message.text
+    else if (message.type === 'error') throw Error(message.text)
+    else if (message.type === 'done' && !job) {
+      state.status = changes ? '生成结束，请核对后保存' : '本次未修改草稿'
+      if (!changes && !state.text) state.error = '模型未返回内容，请检查是否支持流式工具调用。'
+    }
+  })
+  signal.throwIfAborted()
+  task?.verify()
 }
 
 async function copyConfig() {
@@ -166,6 +239,10 @@ function save(draft) {
 function remove(draft) {
   if (!draft.savedId && !confirm('移除这份未保存的草稿？')) return
   drafts.splice(drafts.indexOf(draft), 1)
+  if (jobs.value.some(job => job.id === draft.id)) {
+    jobs.value = jobs.value.filter(job => job.id !== draft.id)
+    states.ai.status = ''
+  }
   focus.value = ''
 }
 </script>
@@ -192,12 +269,13 @@ function remove(draft) {
                 <option v-for="file in sources" :key="file.id" :value="file.id">{{ file.title }}</option>
               </select>
             </label>
-            <label>补充经历
-              <textarea v-model="notes" rows="3" maxlength="30000" :disabled="locked"
-                placeholder="粘贴项目、实习和技能，或补充原简历没写的成果。" />
-            </label>
+            <details :open="!fromProfile || !!notes">
+              <summary>{{ fromProfile ? '本次补充经历（选填）' : '补充经历' }}</summary>
+              <label><textarea aria-label="补充经历" v-model="notes" rows="3" maxlength="30000" :disabled="locked"
+                placeholder="粘贴项目、实习和技能，或补充原简历没写的成果。" /></label>
+            </details>
             <p v-if="sample" class="agent-alert">这份简历含模板示例。请先在编辑器替换虚构内容。</p>
-            <p v-if="fromProfile">内置 AI 可读取求职意向、城市、工作经验、教育和经历，以及上方的补充内容。姓名、联系方式和照片由本机填入。</p>
+            <p v-if="fromProfile">已载入个人中心，后续生成会自动复用。姓名、联系方式和照片只在本机填入。</p>
             <p v-else>开启后可读取求职意向、可见模块和补充经历。基本信息里的姓名、联系方式和照片留在浏览器。</p>
           </section>
 
@@ -208,7 +286,23 @@ function remove(draft) {
                 :disabled="!available" @click="toggleAI"></button>
             </div>
             <p v-if="!enabled">连接支持流式工具调用的 OpenAI Chat 兼容模型。</p>
-            <form v-else @submit.prevent="start('ai')">
+            <form v-else @submit.prevent="addRole(); start('ai')">
+              <fieldset class="direction-picker" v-if="fromProfile" :disabled="states.ai.busy">
+                <legend>选择岗位方向（可多选）</legend>
+                <div class="direction-options">
+                  <button type="button" v-for="role in roleChoices" :key="role"
+                    :aria-pressed="directions.includes(role)" @click="toggleRole(role)">
+                    <Icon v-if="directions.includes(role)" name="check" :size="14" />{{ role }}
+                  </button>
+                </div>
+                <div class="direction-custom">
+                  <input v-model="customRole" aria-label="其他岗位" list="agent-roles" maxlength="80"
+                    placeholder="输入其他岗位名称" @keydown.enter.prevent="addRole" />
+                  <datalist id="agent-roles"><option v-for="t in catalog" :key="t.key" :value="t.role" /></datalist>
+                  <button class="btn" type="button" :disabled="!customRole.trim()" @click="addRole">添加</button>
+                </div>
+                <p v-if="directions.length">每个方向单独调用模型，依次生成 {{ directions.length }} 份简历。</p>
+              </fieldset>
               <label>Base URL
                 <input v-model.trim="ai.baseUrl" type="url" required :disabled="states.ai.busy" @input="ai.key = ''" />
               </label>
@@ -218,15 +312,28 @@ function remove(draft) {
                   placeholder="仅本次使用" :disabled="states.ai.busy" /></label>
               </div>
               <label>生成要求或岗位描述
-                <textarea v-model="ai.prompt" rows="4" required maxlength="24000" :disabled="states.ai.busy"
-                  placeholder="例如，分别做一份软件测试和 Java 开发简历，各一页。也可以粘贴招聘信息。" />
+                <textarea v-model="ai.prompt" rows="3" :required="!directions.length && !customRole.trim()"
+                  :maxlength="directions.length || customRole.trim() ? 23000 : 24000" :disabled="states.ai.busy"
+                  :placeholder="directions.length ? '选填。可补充招聘要求或指定页数。' : '输入要求或粘贴招聘信息，也可以直接选择岗位。'" />
               </label>
               <p>生成时资料将发给所选模型。修改地址、关闭内置 AI 或离开工作台会清除密钥。</p>
               <button v-if="states.ai.busy" type="button" class="btn" @click="stop('ai')">停止生成</button>
-              <button v-else type="submit" class="btn blue" :disabled="sample || !ai.prompt.trim()">
-                <Icon name="sparkles" />{{ drafts.some(d => d.group === aiGroup) ? '继续生成' : '开始生成' }}
+              <button v-else type="submit" class="btn blue" :disabled="sample || (!directions.length && !customRole.trim() && !ai.prompt.trim())">
+                <Icon name="sparkles" />{{ directions.length ? '生成 ' + directions.length + ' 份简历' : drafts.some(d => d.group === aiGroup) ? '继续生成' : '开始生成' }}
               </button>
               <p class="agent-status" role="status">{{ states.ai.status }}</p>
+              <div v-for="job in jobs" :key="job.role" class="direction-job">
+                <div class="between">
+                  <strong>{{ job.role }}</strong><span>{{ job.status }}</span>
+                  <button v-if="['待重试','已停止'].includes(job.status)" type="button" class="link"
+                    :disabled="states.ai.busy || !ai.key || !ai.model || !ai.baseUrl"
+                    :aria-label="'重试' + job.role" @click="start('ai', job)">重试</button>
+                </div>
+                <details v-if="job.result" :open="job.status === '待重试'">
+                  <summary>{{ job.status === '待重试' ? '查看原因' : '查看生成说明' }}</summary>
+                  <div class="agent-reply">{{ job.result }}</div>
+                </details>
+              </div>
               <p class="agent-alert" v-if="states.ai.error" role="alert">{{ states.ai.error }}</p>
               <div v-if="states.ai.text" class="agent-reply">{{ states.ai.text }}</div>
             </form>

@@ -6,6 +6,7 @@ import HomePage from './HomePage.vue'
 import TemplateGallery from './TemplateGallery.vue'
 import ResumeLibrary from './ResumeLibrary.vue'
 import AgentWorkspace from './AgentWorkspace.vue'
+import ProfilePage from './ProfilePage.vue'
 import ResumeEditor from './ResumeEditor.vue'
 
 const workspace = useWorkspace()
@@ -18,6 +19,7 @@ const { ui, actions, handleDialog, readPhoto, readBackup } = workspace
   <HomePage v-if="ui.page === 'home'" />
   <TemplateGallery v-else-if="ui.page === 'templates'" :key="ui.routeKey" />
   <ResumeLibrary v-else-if="ui.page === 'resumes'" />
+  <ProfilePage v-else-if="ui.page === 'profile'" />
   <KeepAlive>
     <AgentWorkspace v-if="ui.page === 'agent'" />
   </KeepAlive>

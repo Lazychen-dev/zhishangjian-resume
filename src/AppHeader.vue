@@ -38,6 +38,10 @@ const { ui, actions, stack, future, statusClick } = inject('workspace')
         <button data-act="help" @click="actions.help($event.currentTarget)">使用帮助</button>
       </div>
       <div class="nav-actions">
+        <a href="#profile" class="profile-link" aria-label="个人中心" title="个人中心"
+          :aria-current="ui.page === 'profile' ? 'page' : null">
+          <Icon name="user" :size="16" /><span>个人中心</span>
+        </a>
         <button
           class="btn blue resume-edit"
           data-act="editor"
@@ -62,6 +66,9 @@ const { ui, actions, stack, future, statusClick } = inject('workspace')
         ><Icon name="down" />
       </button>
       <div id="fileMenu" class="popup" :hidden="!ui.menu">
+        <button @click="actions.profile()">
+          <Icon name="user" /><span>个人中心</span>
+        </button>
         <button @click="actions.agent()">
           <Icon name="sparkles" /><span>AI 工作台</span>
         </button>

@@ -1549,6 +1549,66 @@ dialog.builder{width:min(868px,94vw);padding:26px 28px 22px;max-height:92dvh}
   .starting .zoom .separator,.starting .zoom [data-act="fitPage"]{display:none}
 }
 
+/* Personal profile */
+.profile-link{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--text);text-decoration:none;white-space:nowrap;padding:8px 12px;border-radius:20px}
+.profile-link:hover,.profile-link[aria-current]{background:var(--blue-soft);color:var(--blue)}
+#profile{flex:1;overflow:auto;background:var(--surface-warm);color:var(--ink)}
+#profile>.home-width{max-width:1100px;padding-block:34px 64px}
+.profile-head,.profile-save,.profile-card,.profile-fields h2,.profile-aside h3{display:flex;align-items:center;gap:9px}
+.profile-head{justify-content:space-between;margin-bottom:23px}
+.profile-head h1{font-size:28px;letter-spacing:-.03em}
+#profile p{color:#626b7b;font-size:13px;line-height:1.75;margin-top:6px}
+#profile .profile-head p{font-size:14px;color:var(--text)}
+.profile-save{font-size:13px;color:var(--emerald);gap:6px}
+.profile-grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px;align-items:start}
+.profile-fields{display:grid;gap:16px;min-width:0}
+#profile section{min-width:0;background:white;padding:25px;border-radius:18px;border:1px solid var(--stroke);box-shadow:var(--shadow-xs)}
+.profile-fields h2{font-size:17px;margin-bottom:4px}
+.profile-fields h2 svg,.profile-aside h3 svg{color:var(--blue)}
+.profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+.profile-fields label{font-size:13px;font-weight:550;display:block;min-width:0;margin-top:17px}
+.profile-fields input,.profile-fields textarea{font-weight:400;width:100%;display:block;line-height:1.6;font-size:14px;margin-top:7px;border:1px solid var(--stroke-strong);border-radius:9px;padding:9px 12px;background:#fcfcfd;resize:vertical}
+.profile-fields textarea{min-height:78px}
+.profile-fields summary{font-size:13px;color:var(--blue)}
+.profile-aside{position:sticky;top:20px;min-width:0;background:transparent}
+.profile-card{gap:17px;overflow-wrap:anywhere}
+.profile-card h2{font-size:18px}
+.profile-card .link{font-size:12px;margin:6px 8px 0 0}
+.profile-card img,.profile-avatar{width:72px;height:88px;flex-shrink:0;border-radius:11px;object-fit:cover}
+.profile-avatar{display:grid;place-items:center;background:var(--blue-soft);color:var(--blue)}
+.profile-access{border-top:1px solid var(--stroke);margin:23px 0 20px;padding-top:2px}
+.profile-access h3{margin-top:19px;font-size:14px}
+.profile-aside .btn{display:flex;align-items:center;justify-content:center;width:100%;height:40px;text-decoration:none}
+#profile .profile-hint{background:var(--blue-soft);padding:10px;text-align:center;color:var(--blue);border-radius:10px}
+.profile-clear{display:flex;margin:16px auto;color:var(--muted);font-size:13px}
+.profile-clear:hover,#profile [role=alert],.profile-save:has(button){color:var(--danger)}
+.agent-controls a.link{text-decoration:none;font-size:13px}
+@media(max-width:980px){
+  .profile-grid{grid-template-columns:minmax(0,1fr) 272px;gap:14px}
+  #profile section{padding:18px}
+  .profile-form{column-gap:12px}
+  .profile-link span{display:none}
+  .profile-link{padding:8px;background:var(--blue-soft);color:var(--blue)}
+}
+@media(max-width:800px){
+  .profile-grid{grid-template-columns:minmax(0,1fr)}
+  .profile-aside{position:static}
+  .profile-head{flex-direction:column;align-items:start;gap:12px;margin-bottom:16px}
+  #profile>.home-width{padding-block:20px 40px}
+}
+@media(max-width:530px){
+  .profile-form{grid-template-columns:minmax(0,1fr)}
+  .profile-fields input,.profile-fields textarea{font-size:16px}
+  .site .home-nav .nav-links a{padding-inline:6px}
+  .site .home-nav .nav-actions{gap:4px}
+}
+@media(max-width:380px){
+  .site .home-nav .nav-links a{font-size:12px;padding-inline:4px}
+  .site .home-nav{gap:2px}
+  .site .bar{padding-inline:8px}
+}
+@media print{#profile{display:none!important}}
+
 /* AI workspace */
 #agent{flex:1;overflow:auto;background:var(--surface-warm);color:var(--ink)}
 #agent>.home-width{padding-block:34px 64px}

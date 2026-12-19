@@ -3,6 +3,7 @@ import { computed, inject, onActivated, onDeactivated, reactive, ref } from 'vue
 import { createDoc, parseDoc, sampleIssues, shelf } from '../model.js'
 import { connect } from './agentConnection.js'
 import { draftTool } from './agentDrafts.js'
+import { loadProfile } from './profile.js'
 import PaperPreview from './PaperPreview.vue'
 
 const { ui, actions } = inject('workspace')
@@ -11,6 +12,8 @@ const endpoint = location.origin + '/mcp'
 const sources = ref([])
 const sourceId = ref('')
 const source = ref(createDoc(false))
+const profile = ref(null)
+const fromProfile = computed(() => sourceId.value === 'profile')
 const notes = ref('')
 const warning = ref('')
 const drafts = reactive([])
@@ -38,16 +41,22 @@ function selectSource() {
   warning.value = ''
   source.value = createDoc(false)
   try {
-    if (sourceId.value) source.value = shelf.load(sourceId.value, false).content
+    if (fromProfile.value) source.value = parseDoc(profile.value)
+    else if (sourceId.value) source.value = shelf.load(sourceId.value, false).content
   } catch {
     sourceId.value = ''
     warning.value = '读取失败，请选择其他简历。'
   }
 }
 onActivated(() => {
+  profile.value = null
+  sourceId.value = ''
+  source.value = createDoc(false)
   try {
     sources.value = shelf.list()
-    sourceId.value = sources.value.some(s => s.id === ui.fileId) ? ui.fileId : ''
+    profile.value = loadProfile()
+    if (profile.value) sourceId.value = 'profile'
+    else if (sources.value.some(s => s.id === ui.fileId)) sourceId.value = ui.fileId
     selectSource()
   } catch {
     warning.value = '浏览器存储不可用，请先在下方填写经历。'
@@ -79,7 +88,7 @@ onDeactivated(() => {
 
 async function start(kind) {
   const state = states[kind]
-  if (state.busy || !available) return
+  if (state.busy || !available || (kind === 'mcp' && fromProfile.value)) return
   const controller = controllers[kind] = new AbortController()
   const group = kind === 'ai' ? aiGroup : crypto.randomUUID()
   const input = parseDoc(source.value)
@@ -100,6 +109,10 @@ async function start(kind) {
         const result = draftTool(drafts, group, input, extra, message.name, message.args)
         state.status = activity[message.name]
         if (['create_resume', 'update_section'].includes(message.name)) changes++
+        if (message.name === 'get_profile' && fromProfile.value && kind === 'ai') {
+          result.city = input.person.city
+          result.years = input.person.years
+        }
         return result
       } else if (message.type === 'text') state.text += message.text
       else if (message.type === 'error') state.error = message.text
@@ -161,9 +174,13 @@ function remove(draft) {
       <div class="agent-grid">
         <div class="agent-controls">
           <section>
-            <h2><Icon name="folder" />个人资料</h2>
+            <div class="between">
+              <h2><Icon name="folder" />个人资料</h2>
+              <a v-if="!locked" href="#profile" class="link">{{ profile ? '编辑个人资料' : '去个人中心填写' }}</a>
+            </div>
             <label>简历来源
               <select v-model="sourceId" :disabled="locked" @change="selectSource">
+                <option v-if="profile" value="profile">个人中心 · 我的资料</option>
                 <option value="">从空白开始</option>
                 <option v-for="file in sources" :key="file.id" :value="file.id">{{ file.title }}</option>
               </select>
@@ -173,7 +190,8 @@ function remove(draft) {
                 placeholder="粘贴项目、实习和技能，或补充原简历没写的成果。" />
             </label>
             <p v-if="sample" class="agent-alert">这份简历含模板示例。请先在编辑器替换虚构内容。</p>
-            <p>开启后可读取求职意向、可见模块和补充经历。基本信息里的姓名、联系方式和照片留在浏览器。</p>
+            <p v-if="fromProfile">内置 AI 可读取求职意向、城市、工作经验、教育和经历，以及上方的补充内容。姓名、联系方式和照片由本机填入。</p>
+            <p v-else>开启后可读取求职意向、可见模块和补充经历。基本信息里的姓名、联系方式和照片留在浏览器。</p>
           </section>
 
           <section>
@@ -211,9 +229,10 @@ function remove(draft) {
             <div class="between">
               <h2><Icon name="code" />外部 Agent · MCP</h2>
               <button class="agent-switch" role="switch" aria-label="MCP" :aria-checked="states.mcp.busy"
-                :disabled="!available || sample" @click="states.mcp.busy ? stop('mcp') : start('mcp')"></button>
+                :disabled="!available || sample || fromProfile" @click="states.mcp.busy ? stop('mcp') : start('mcp')"></button>
             </div>
-            <p v-if="!states.mcp.busy">允许本机 Agent 使用所选资料创建和更新草稿。离开工作台即断开。</p>
+            <p v-if="fromProfile">个人中心仅供内置 AI 使用。连接外部 Agent 时，请选择已有简历或从空白开始。</p>
+            <p v-else-if="!states.mcp.busy">允许本机 Agent 使用所选资料创建和更新草稿。离开工作台即断开。</p>
             <p v-else class="agent-status" role="status">{{ states.mcp.status }}</p>
             <template v-if="states.mcp.token">
               <label>Streamable HTTP<input readonly :value="endpoint" @focus="$event.target.select()" /></label>
@@ -247,7 +266,7 @@ function remove(draft) {
             </article>
           </div>
           <div v-else-if="sourceId" class="agent-original">
-            <p>原稿 · {{ source.title }}</p>
+            <p>{{ fromProfile ? '个人中心 · 资料预览' : '原稿 · ' + source.title }}</p>
             <PaperPreview class="agent-paper" :resume="source" />
           </div>
           <div v-else class="agent-empty">

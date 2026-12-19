@@ -18,6 +18,7 @@ import { $, $$, esc } from './dom.js'
 import { icon } from '../icons.js'
 import { renderSheets, blocks, hasContent } from '../paper.js'
 import { paintPreview, previewScale } from './previews.js'
+import { resizePhoto } from './photo.js'
 
 export function useWorkspace() {
   const ui = reactive({
@@ -661,24 +662,13 @@ export function useWorkspace() {
     const file = event.target.files[0]
     if (!file) return
     event.target.value = ''
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024)
-      return toast('请选择 15 MB 以内的 JPG、PNG 或 WebP 照片')
     try {
       const originalDoc = ui.doc
-      const img = await createImageBitmap(file)
-      const canvas = document.createElement('canvas')
-      const ratio = Math.min(1, 720 / Math.max(img.width, img.height))
-      canvas.width = Math.max(1, img.width * ratio)
-      canvas.height = Math.max(1, img.height * ratio)
-      const ctx = canvas.getContext('2d')
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      img.close()
+      const photo = await resizePhoto(file)
       if (ui.doc !== originalDoc) return
-      modify(() => (ui.doc.person.photo = canvas.toDataURL('image/jpeg', 0.91)))
-    } catch {
-      toast('无法读取该照片，请更换文件')
+      modify(() => (ui.doc.person.photo = photo))
+    } catch (error) {
+      toast(error.message)
     }
   }
   async function readBackup(e) {
@@ -1458,6 +1448,7 @@ export function useWorkspace() {
     return ui.page !== 'editor'
   }
   actions.agent = () => { location.hash = '#agent' }
+  actions.profile = () => { location.hash = '#profile' }
   actions.openDraft = (id) => {
     if (!ui.saved && !ui.starting) return storageHelp()
     const saved = shelf.load(id)
@@ -1482,17 +1473,17 @@ export function useWorkspace() {
     if (isPreview()) togglePreview()
     ui.toast = ''
     const fromEditor = ui.page === 'editor'
-    ui.page = /^#templates(?:\/|$)/.test(location.hash)
-      ? 'templates'
-      : location.hash === '#resumes'
-        ? 'resumes'
-        : location.hash === '#agent' ? 'agent' : 'home'
+    const pages = {
+      home: '在线简历制作', templates: '简历模板库', resumes: '我的简历',
+      agent: 'AI 工作台', profile: '个人中心',
+    }
+    const requested = location.hash.slice(1).split('/')[0]
+    ui.page = Object.hasOwn(pages, requested) ? requested : 'home'
     ui.routeKey++
     ui.fromEditor = history.state?.fromEditor ?? fromEditor
     ui.entries = []
     if (ui.page === 'resumes') showLibrary()
-    document.title =
-      '纸上见 · ' + { home: '在线简历制作', templates: '简历模板库', resumes: '我的简历', agent: 'AI 工作台' }[ui.page]
+    document.title = '纸上见 · ' + pages[ui.page]
     if (location.hash === '#new') {
       history.replaceState(null, '', '#home')
       openBuilder()

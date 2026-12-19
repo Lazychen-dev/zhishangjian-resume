@@ -26,7 +26,7 @@ const states = reactive({
 const controllers = {}
 const locked = computed(() => states.ai.busy || states.mcp.busy)
 const activity = {
-  get_profile: '已读取经历', list_templates: '正在选择版式', create_resume: '已新建草稿',
+  get_profile: '已读取经历', list_templates: '正在参考岗位模板', create_resume: '已新建草稿',
   list_resumes: '正在查看草稿列表', get_resume: '正在查看草稿',
   update_section: '已更新内容', check_layout: '已检查分页',
 }
@@ -109,11 +109,18 @@ async function start(kind) {
         const result = draftTool(drafts, group, input, extra, message.name, message.args)
         state.status = activity[message.name]
         if (['create_resume', 'update_section'].includes(message.name)) changes++
+        if (message.name === 'check_layout') {
+          const draft = drafts.find(d => d.id === message.args.id)
+          if (draft) draft.review = result.issues
+        }
         if (message.name === 'get_profile' && fromProfile.value && kind === 'ai') {
           result.city = input.person.city
           result.years = input.person.years
         }
         return result
+      } else if (message.type === 'review') {
+        state.text = ''
+        state.status = '发现重复正文，正在按岗位复核…'
       } else if (message.type === 'text') state.text += message.text
       else if (message.type === 'error') state.error = message.text
       else if (message.type === 'done') {
@@ -256,12 +263,17 @@ function remove(draft) {
                 <h3>{{ d.doc.title }}</h3>
                 <button class="ico" title="移除草稿" :disabled="locked" @click="remove(d)"><Icon name="x" /></button>
               </div>
+              <small v-if="d.reference" :title="d.reference.focus">写作参考 · {{ d.reference.role }}（{{ d.reference.stage }}）</small>
               <div class="between">
                 <small>{{ d.pages }} 页</small>
                 <button v-if="visible.length > 1" class="link" @click="focus = d.id">放大查看</button>
                 <button v-if="!d.savedId" class="btn" :disabled="states.ai.busy && d.group === aiGroup" @click="save(d)">保存副本</button>
                 <button v-else class="btn" :disabled="locked" @click="actions.openDraft(d.savedId)">编辑已保存副本</button>
               </div>
+              <details v-if="d.review?.length && !states.ai.busy">
+                <summary>待核对 · {{ d.review.length }} 项</summary>
+                <p v-for="issue in d.review" :key="issue">{{ issue }}</p>
+              </details>
               <PaperPreview class="agent-paper" :resume="d.doc" @pages="d.pages = $event" />
             </article>
           </div>

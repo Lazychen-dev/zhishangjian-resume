@@ -19,13 +19,16 @@ export const tools = [
   },
   {
     name: 'list_templates',
-    description: '查看可用模板及其 ID。仅套用样式，不生成示例经历。',
-    input: z.strictObject({}),
+    description: '不传参数列出岗位、阶段和写作重点。传 ids 读 1 至 3 份真实模板的模块顺序和虚构示例，学习写法，禁止复制示例事实。',
+    input: z.strictObject({ ids: z.array(id).min(1).max(3).optional() }),
   },
   {
     name: 'create_resume',
-    description: '每个岗位单独创建一份草稿并实时显示。复制来源内容，返回新 id。之后用 update_section 定制各模块。',
-    input: z.strictObject({ title, role: title, template: id.optional() }),
+    description: '每岗创建独立初稿。按 role 匹配写作示例，template 可另选版式 ID，传 source 保留原排版。返回 id、实际模块顺序和写作示例。必须再用 update_section 按岗位重写经历。',
+    input: z.strictObject({
+      title, role: title, template: id.optional(),
+      stage: z.enum(['校招','社招','实习']).optional().describe('用户指定的求职阶段，影响模块顺序'),
+    }),
   },
   {
     name: 'list_resumes',
@@ -51,12 +54,13 @@ export const tools = [
   },
   {
     name: 'check_layout',
-    description: '获取实际 A4 页数与末页文字量，用于精简或调整排序。',
+    description: '逐份检查实际 A4 页数、末页字数、未改正文、长段落和与其他稿件的重复。按反馈修改再复查。',
     input: z.strictObject({ id }),
   },
 ]
 
 export async function invoke(channel, tool, input) {
   const data = await channel.call(tool.name, tool.input.parse(input))
-  return { content: [{ type: 'text', text: JSON.stringify(data) }], details: {} }
+  const details = tool.name === 'create_resume' ? { id: data.id } : {}
+  return { content: [{ type: 'text', text: JSON.stringify(data) }], details }
 }

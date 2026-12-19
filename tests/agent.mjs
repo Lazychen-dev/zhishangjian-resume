@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { chromium } from 'playwright-core'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createDoc } from '../model.js'
+import { catalog, createDoc } from '../model.js'
 
 // A local Chat Completions peer exercises the real Pi loop without sending data to a provider.
 const requests = []
@@ -19,13 +19,20 @@ const peer = createServer(async (req, res) => {
     return res.end(JSON.stringify({ error: { message: 'invalid' } }))
   }
   const previous = body.messages.filter(m => m.role === 'tool')
-  const created = previous[1] && JSON.parse(previous[1].content)
+  const result = index => previous[index] && JSON.parse(previous[index].content)
+  const qa = result(3)?.id
+  const dev = result(4)?.id
+  const reviewing = body.messages.some(m => m.role === 'user' && JSON.stringify(m.content).includes('以下新稿仍与原稿'))
   const next = [
     ['get_profile', {}],
-    ['create_resume', { title: '测试版', role: '软件测试' }],
-    ['create_resume', { title: '开发版', role: 'Java 开发' }],
-    ['update_section', { id: created?.id, kind: 'skills', items: [{ text: '接口回归测试' }] }],
-    ['check_layout', { id: created?.id }],
+    ['list_templates', {}],
+    ['list_templates', { ids: ['glacier', 'folio'] }],
+    ['create_resume', { title: '测试版', role: '软件测试', stage: '实习' }],
+    ['create_resume', { title: '开发版', role: 'Java 开发', stage: '校招' }],
+    ['check_layout', { id: qa }],
+    ['update_section', { id: qa, kind: 'project', items: [{ title: '订单系统', text: '负责订单接口回归测试' }] }],
+    reviewing && ['update_section', { id: dev, kind: 'project', items: [{ title: '订单系统', text: '使用 Java 开发订单接口' }] }],
+    ['check_layout', { id: dev }],
   ][previous.length]
   const delta = next ? { tool_calls: [{
     index: 0, type: 'function', id: 'call_' + previous.length,
@@ -95,6 +102,10 @@ try {
   assert.match(await papers.first().innerText(), /接口回归测试/)
   assert.doesNotMatch(await papers.last().innerText(), /接口回归测试/)
   assert.match(await papers.last().innerText(), /林小山/)
+  assert.match(await papers.last().innerText(), /使用 Java 开发订单接口/)
+  assert.match(await papers.first().innerText(), /软件测试开发（实习）/)
+  assert.equal(await papers.first().locator('.paper.glacier').count(), 1)
+  assert.equal(await papers.last().locator('.paper.folio').count(), 1)
   assert.equal(requests[0].url, '/v1/chat/completions')
   assert.equal(requests[0].authorization, 'Bearer fake-test-model-key')
   assert.equal(requests[0].body.model, 'local-test')
@@ -102,6 +113,16 @@ try {
   assert.doesNotMatch(JSON.stringify(requests), /林小山|13800000000|隐藏奖项/)
   assert.ok(!JSON.stringify(requests).includes(process.cwd()))
   const history = requests.at(-1).body.messages
+  const results = history.filter(m => m.role === 'tool').map(m => JSON.parse(m.content))
+  assert.equal(results[1].length, 24)
+  assert.match(results[2][0].fictionalExamples.project.join(' '), /下单、退款和优惠券/)
+  assert.doesNotMatch(JSON.stringify(results[2]), /example\.com|大学|科技有限公司/)
+  assert.equal(results[3].reference.id, 'glacier')
+  assert.equal(results[4].reference.id, 'folio')
+  assert.equal(results[5].duplicateBody, true)
+  assert.equal(results[5].originalBody, true)
+  assert.equal(results.at(-1).originalBody, false)
+  assert.equal(results.at(-1).duplicateBody, false)
   assert.equal(JSON.parse(history.at(-1).content).pages, 1)
   assert.match(JSON.stringify(history), /负责接口回归测试/)
   assert.equal(requests[0].body.tools.length, 7)
@@ -123,7 +144,19 @@ try {
   assert.equal((await client.listTools()).tools.length, 7)
   assert.deepEqual(await call('list_resumes'), [])
   assert.equal((await call('get_profile')).notes, '负责接口回归测试')
-  const draft = await call('create_resume', { title: '岗位定制', role: '后端开发' })
+  const draft = await call('create_resume', { title: '岗位定制', role: '后端开发', template: 'glacier', stage: '社招' })
+  assert.equal(draft.reference.id, 'formal')
+  assert.equal(draft.sections[0].kind, 'work')
+  await papers.last().locator('.paper.glacier').waitFor()
+  const demo = catalog.find(t => t.key === 'formal')
+  const [guide] = await call('list_templates', { ids: [demo.key] })
+  assert.equal(guide.fictionalExamples.project[0], demo.method)
+  const copied = await client.callTool({ name: 'update_section', arguments: {
+    id: draft.id, kind: 'project', items: [{ text: demo.method }],
+  } })
+  assert.ok(copied.isError)
+  assert.match(copied.content[0].text, /直接引用模板示例/)
+  assert.doesNotMatch(JSON.stringify((await call('get_resume', { id: draft.id })).sections), /按商户拆分结算任务/)
   await call('update_section', { id: draft.id, kind: 'project', items: [{ text: '订单接口开发' }] })
   assert.equal((await call('check_layout', { id: draft.id })).pages, 1)
   assert.match(await papers.last().innerText(), /订单接口开发/)

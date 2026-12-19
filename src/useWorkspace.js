@@ -1457,6 +1457,13 @@ export function useWorkspace() {
   function onSite() {
     return ui.page !== 'editor'
   }
+  actions.agent = () => { location.hash = '#agent' }
+  actions.openDraft = (id) => {
+    if (!ui.saved && !ui.starting) return storageHelp()
+    const saved = shelf.load(id)
+    if (saved) activate(saved)
+    else toast('未找到已保存的简历')
+  }
   function enterEditor() {
     if (!editorRoute()) history.pushState(null, '', '#editor')
     ui.page = 'editor'
@@ -1479,13 +1486,13 @@ export function useWorkspace() {
       ? 'templates'
       : location.hash === '#resumes'
         ? 'resumes'
-        : 'home'
+        : location.hash === '#agent' ? 'agent' : 'home'
     ui.routeKey++
     ui.fromEditor = history.state?.fromEditor ?? fromEditor
     ui.entries = []
     if (ui.page === 'resumes') showLibrary()
     document.title =
-      '纸上见 · ' + { home: '在线简历制作', templates: '简历模板库', resumes: '我的简历' }[ui.page]
+      '纸上见 · ' + { home: '在线简历制作', templates: '简历模板库', resumes: '我的简历', agent: 'AI 工作台' }[ui.page]
     if (location.hash === '#new') {
       history.replaceState(null, '', '#home')
       openBuilder()

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { build } from 'vite'
+import { handleAgent } from './agent/bridge.js'
 
 // Only the compiled client and the explicit assets below are served on loopback.
 if (process.argv.includes('--watch')) {
@@ -65,6 +66,9 @@ async function printResume(resume) {
 const server = createServer(async (req, res) => {
   try {
     const path = req.url.split('?')[0]
+    if (path.startsWith('/agent/') || path === '/mcp') {
+      return await handleAgent(req, res, path, address)
+    }
     if (req.method === 'POST' && path === '/pdf') {
       if (
         ![address, address.replace('127.0.0.1', 'localhost')].includes(req.headers.origin) ||
@@ -95,7 +99,8 @@ const server = createServer(async (req, res) => {
       .end(data)
   } catch (error) {
     console.error('Request failed:', error.name)
-    res.writeHead(500).end()
+    if (!res.headersSent) res.writeHead(500)
+    res.end()
   }
 })
 server.listen(port, '127.0.0.1', () => {

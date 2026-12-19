@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chromium } from 'playwright-core'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { createDoc } from '../model.js'
+
+// A local Chat Completions peer exercises the real Pi loop without sending data to a provider.
+const requests = []
+const peer = createServer(async (req, res) => {
+  let raw = ''
+  for await (const part of req) raw += part
+  const body = JSON.parse(raw)
+  requests.push({ body, url: req.url, authorization: req.headers.authorization })
+  if (body.model === 'invalid') {
+    res.writeHead(401, { 'Content-Type': 'application/json' })
+    return res.end(JSON.stringify({ error: { message: 'invalid' } }))
+  }
+  const previous = body.messages.filter(m => m.role === 'tool')
+  const created = previous[1] && JSON.parse(previous[1].content)
+  const next = [
+    ['get_profile', {}],
+    ['create_resume', { title: '测试版', role: '软件测试' }],
+    ['create_resume', { title: '开发版', role: 'Java 开发' }],
+    ['update_section', { id: created?.id, kind: 'skills', items: [{ text: '接口回归测试' }] }],
+    ['check_layout', { id: created?.id }],
+  ][previous.length]
+  const delta = next ? { tool_calls: [{
+    index: 0, type: 'function', id: 'call_' + previous.length,
+    function: { name: next[0], arguments: JSON.stringify(next[1]) },
+  }] } : { content: '两份草稿已完成' }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+  for (const [chunk, finish_reason] of [[{ role: 'assistant', ...delta }, null], [{}, next ? 'tool_calls' : 'stop']]) {
+    res.write('data: ' + JSON.stringify({
+      id: 'chatcmpl-test', object: 'chat.completion.chunk', created: 100, model: body.model,
+      choices: [{ index: 0, delta: chunk, finish_reason }],
+    }) + '\n\n')
+  }
+  res.end('data: [DONE]\n\n')
+})
+peer.listen(0, '127.0.0.1')
+await once(peer, 'listening')
+const server = spawn(process.execPath, ['server.js'], {
+  env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'],
+})
+const errors = []
+let browser
+const client = new Client({ name: 'resume-test', version: '1.0.0' })
+try {
+  const url = await new Promise((resolve, reject) => {
+    server.stdout.on('data', chunk => {
+      const match = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/)
+      if (match) resolve(match[0])
+    })
+    server.once('exit', () => reject(Error('启动失败')))
+  })
+  browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch())
+  const page = await browser.newPage({ viewport: { width: 1410, height: 950 } })
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(url)
+  const source = createDoc(false)
+  source.title = '本人原稿'
+  source.person.name = '林小山'
+  source.person.phone = '13800000000'
+  source.sections[2].items[0].text = '负责订单接口开发和测试'
+  source.sections[3].items[0].text = 'Java'
+  source.sections[4].hidden = true
+  source.sections[4].items[0].text = '隐藏奖项'
+  await page.setInputFiles('#restore', {
+    name: 'resume.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)),
+  })
+  await page.waitForSelector('#sheets .piece')
+  await page.locator('#doc').click()
+  await page.locator('#fileMenu').getByText('AI 工作台').click()
+  const area = page.locator('#agent')
+  const toggle = name => area.getByRole('switch', { name })
+  const field = name => area.getByLabel(name)
+  assert.equal(await toggle('内置 AI').getAttribute('aria-checked'), 'false')
+  assert.equal(await toggle('MCP').getAttribute('aria-checked'), 'false')
+  assert.equal((await fetch(url + '/mcp')).status, 401)
+  await field('补充经历').fill('负责接口回归测试')
+  await toggle('内置 AI').click()
+  await field('Base URL').fill('http://127.0.0.1:' + peer.address().port + '/v1/')
+  await field('模型 ID').fill('local-test')
+  await field('API Key').fill('fake-test-model-key')
+  await field('生成要求').fill('生成软件测试和开发两份简历')
+  await area.getByText('开始生成').click()
+  await area.getByRole('status').filter({ hasText: '生成结束' }).or(area.getByRole('alert')).first().waitFor()
+  assert.deepEqual(await area.getByRole('alert').allTextContents(), [])
+  const papers = area.locator('.agent-draft')
+  assert.equal(await papers.count(), 2)
+  assert.match(await papers.first().innerText(), /接口回归测试/)
+  assert.doesNotMatch(await papers.last().innerText(), /接口回归测试/)
+  assert.match(await papers.last().innerText(), /林小山/)
+  assert.equal(requests[0].url, '/v1/chat/completions')
+  assert.equal(requests[0].authorization, 'Bearer fake-test-model-key')
+  assert.equal(requests[0].body.model, 'local-test')
+  assert.match(JSON.stringify(requests[0].body.messages), /逐份用 update_section/)
+  assert.doesNotMatch(JSON.stringify(requests), /林小山|13800000000|隐藏奖项/)
+  assert.ok(!JSON.stringify(requests).includes(process.cwd()))
+  const history = requests.at(-1).body.messages
+  assert.equal(JSON.parse(history.at(-1).content).pages, 1)
+  assert.match(JSON.stringify(history), /负责接口回归测试/)
+  assert.equal(requests[0].body.tools.length, 7)
+  await papers.first().getByText('保存副本').click()
+  await field('模型 ID').fill('invalid')
+  await area.getByText('继续生成').click()
+  await area.getByRole('alert').waitFor()
+  assert.equal(requests.at(-1).body.model, 'invalid')
+  await toggle('内置 AI').click()
+  await toggle('MCP').click()
+  const token = await field('Bearer 令牌').inputValue()
+  const headers = { Authorization: 'Bearer ' + token }
+  await client.connect(new StreamableHTTPClientTransport(new URL(url + '/mcp'), { requestInit: { headers } }))
+  const call = async (name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    assert.ok(!result.isError, result.content[0].text)
+    return JSON.parse(result.content[0].text)
+  }
+  assert.equal((await client.listTools()).tools.length, 7)
+  assert.deepEqual(await call('list_resumes'), [])
+  assert.equal((await call('get_profile')).notes, '负责接口回归测试')
+  const draft = await call('create_resume', { title: '岗位定制', role: '后端开发' })
+  await call('update_section', { id: draft.id, kind: 'project', items: [{ text: '订单接口开发' }] })
+  assert.equal((await call('check_layout', { id: draft.id })).pages, 1)
+  assert.match(await papers.last().innerText(), /订单接口开发/)
+  const closed = page.waitForResponse(res => res.url() === url + '/agent/close')
+  await toggle('MCP').click()
+  await closed
+  assert.equal((await fetch(url + '/mcp', { headers })).status, 401)
+  await page.locator('.home-nav a[href="#resumes"]').click()
+  await page.waitForSelector('.resume-card')
+  assert.equal(await page.locator('.resume-card').count(), 2)
+  assert.match(await page.innerText('#resumes'), /本人原稿/)
+  assert.match(await page.innerText('#resumes'), /测试版/)
+  assert.deepEqual(errors, [])
+  console.log('Pi Chat Completions、实时双稿、资料隔离、MCP 和副本保存通过')
+} finally {
+  await client.close()
+  await browser?.close()
+  server.kill()
+  peer.close()
+}

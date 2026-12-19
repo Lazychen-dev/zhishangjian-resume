@@ -1549,6 +1549,80 @@ dialog.builder{width:min(868px,94vw);padding:26px 28px 22px;max-height:92dvh}
   .starting .zoom .separator,.starting .zoom [data-act="fitPage"]{display:none}
 }
 
+/* AI workspace */
+#agent{flex:1;overflow:auto;background:var(--surface-warm);color:var(--ink)}
+#agent>.home-width{padding-block:34px 64px}
+.agent-intro{margin-bottom:23px}
+.agent-intro h1{font-size:28px;letter-spacing:-.03em}
+.agent-intro p{font-size:14px;color:var(--text);margin-top:6px}
+.agent-grid{display:grid;grid-template-columns:minmax(330px,360px) minmax(0,1fr);gap:24px;align-items:start}
+.agent-controls{display:grid;gap:12px;min-width:0}
+.agent-controls section,.agent-stage{border:1px solid var(--stroke);border-radius:18px;background:white;padding:20px;min-width:0;box-shadow:var(--shadow-xs)}
+.agent-controls h2{display:flex;align-items:center;gap:9px}
+.agent-controls h2 svg{color:var(--blue)}
+.agent-controls label{display:block;margin-top:14px;font-size:13px;font-weight:550;min-width:0}
+.agent-controls :is(input,select,textarea){
+  display:block;width:100%;margin-top:6px;font-size:13px;font-weight:400;line-height:1.6;
+  background:#fbfbfc;border:1px solid var(--stroke-strong);border-radius:8px;padding:8px 10px;
+}
+.agent-controls textarea{resize:vertical;min-height:68px}
+.agent-controls p,.agent-alert,.agent-stage small,.agent-original>p{
+  margin-top:9px;color:#626b7b;font-size:12px;line-height:1.7;font-weight:400
+}
+.agent-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.agent-controls .btn{margin-top:14px;width:100%}
+.agent-switch{width:38px;height:23px;border-radius:20px;padding:3px;justify-content:start;background:#d6dbe3}
+.agent-switch:before{content:"";width:17px;height:17px;border-radius:100%;background:white;box-shadow:var(--shadow-sm)}
+.agent-switch[aria-checked=true]{justify-content:end;background:var(--blue)}
+.agent-controls .agent-status{color:var(--blue)}
+.agent-status:empty{display:none}
+#agent .agent-alert{color:#9a4911;background:var(--warm-amber-bg);padding:10px;border-radius:8px;margin-bottom:10px}
+.agent-reply{margin-top:12px;font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;max-height:290px;overflow:auto}
+.agent-stage{position:sticky;top:16px;overflow:auto;max-height:calc(100dvh - var(--head) - 32px);background:#f0f2f6}
+.agent-stage small{margin:0 0 0 5px;font-variant-numeric:tabular-nums}
+.agent-stage .link{font-size:13px}
+.agent-empty{min-height:470px;display:grid;align-content:center;justify-items:center;text-align:center;gap:9px}
+.agent-empty h2{font-size:17px}
+.agent-empty p{font-size:13px;line-height:1.8;color:#626b7b}
+.agent-art{width:176px;height:150px;position:relative;margin-bottom:12px}
+.agent-art div{position:absolute;left:13px;top:9px;width:92px;height:125px;padding:16px 13px;background:white;box-shadow:0 12px 24px #15275613;border-radius:7px;transform:rotate(-11deg)}
+.agent-art div+div{left:71px;top:5px;transform:rotate(9deg)}
+.agent-art b,.agent-art i{display:block;height:3px;border-radius:2px;background:#d7dfea;margin:6px 0}
+.agent-art b{height:7px;width:53%;background:#7e9ef6;margin:0 0 13px}
+.agent-art div:first-child b{background:#6cc6b7}
+.agent-art i:nth-child(4n){width:68%;margin-bottom:12px}
+.agent-art svg{position:absolute;right:-4px;top:-13px;color:var(--blue);width:33px;height:33px}
+.agent-papers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:14px}
+.agent-papers.single,.agent-original{display:block;max-width:630px;margin:16px auto}
+.agent-draft{min-width:0}
+.agent-draft>.between{gap:5px;margin-bottom:5px}
+.agent-draft h3{line-height:1.5}
+.agent-draft .btn{font-size:12px;height:29px;padding-inline:9px}
+.agent-paper{margin-top:12px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.agent-paper .paper{box-shadow:none}
+@media(max-width:1100px){
+  .agent-papers{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:850px){
+  .site .bar{gap:8px}
+  .nav-links [data-act=help]{display:none}
+  .site .home-nav{gap:4px}
+  .nav-links a{white-space:nowrap;padding-inline:8px}
+  .agent-grid{grid-template-columns:minmax(0,1fr);gap:15px}
+  .agent-stage{position:static;max-height:none;padding:14px}
+  .agent-empty{min-height:310px}
+  #agent>.home-width{padding-top:20px}
+}
+@media(max-width:620px){
+  .site .brand svg{display:none}
+  .nav-links{gap:1px}
+  .nav-links:has(~ .nav-actions .resume-edit:not([hidden])) a[href="#agent"]{display:none}
+}
+@media(max-width:355px){
+  .nav-links a{padding-inline:5px;font-size:12px}
+}
+@media print{#agent{display:none!important}}
+
 /* My resumes */
 #resumes{flex:1;min-height:0;overflow:auto;background:#f7f8fa}
 #resumes>.home-width{padding:40px 0 max(48px,env(safe-area-inset-bottom))}

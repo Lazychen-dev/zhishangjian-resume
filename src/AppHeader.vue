@@ -34,6 +34,7 @@ const { ui, actions, stack, future, statusClick } = inject('workspace')
         <a href="#home" :aria-current="ui.page === 'home' ? 'page' : null">首页</a>
         <a href="#templates" :aria-current="ui.page === 'templates' ? 'page' : null">模板库</a>
         <a href="#resumes" :aria-current="ui.page === 'resumes' ? 'page' : null">我的简历</a>
+        <a href="#agent" :aria-current="ui.page === 'agent' ? 'page' : null">AI 工作台</a>
         <button data-act="help" @click="actions.help($event.currentTarget)">使用帮助</button>
       </div>
       <div class="nav-actions">
@@ -61,6 +62,9 @@ const { ui, actions, stack, future, statusClick } = inject('workspace')
         ><Icon name="down" />
       </button>
       <div id="fileMenu" class="popup" :hidden="!ui.menu">
+        <button @click="actions.agent()">
+          <Icon name="sparkles" /><span>AI 工作台</span>
+        </button>
         <button data-act="library" @click="actions.library($event.currentTarget)">
           <Icon name="folder" /><span>我的简历</span>
         </button>

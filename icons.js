@@ -44,4 +44,4 @@ const paths = {
 function icon(key, size=18) {
   return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(key==='grip'?3.2:1.75)+'"><path d="'+paths[key]+'"/></svg>'
 }
-document.querySelectorAll('[data-icon]').forEach(node=>node.outerHTML=icon(node.dataset.icon))
+export { icon, paths }

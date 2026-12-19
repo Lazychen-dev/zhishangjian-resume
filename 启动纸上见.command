@@ -18,10 +18,14 @@ if [[ ! -x "$resume_node" ]]; then
     fi
   done
 fi
-if [[ ! -x "$resume_node" || ! -d node_modules/playwright-core ]]; then
-  print "缺少本机运行环境，将打开离线版。离线版的草稿单独保存。"
-  /usr/bin/open index.html
-  exit 0
+if [[ ! -x "$resume_node" || ! -d node_modules/vite || ! -d node_modules/vue || ! -d node_modules/playwright-core ]]; then
+  if [[ -f dist/app.js ]]; then
+    print "缺少本机运行环境，将打开已构建的离线版。离线版的草稿单独保存。"
+    /usr/bin/open index.html
+    exit 0
+  fi
+  print "请先安装 Node.js 20 或更高版本，在项目目录运行 npm ci，然后重新打开。"
+  exit 1
 fi
 print "正在启动纸上见。使用期间请保留这个窗口，按 Control + C 可以停止服务。"
 (

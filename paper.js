@@ -1,3 +1,7 @@
+import { $, esc } from './src/dom.js'
+import { icon } from './icons.js'
+import { sectionFormat, kinds, styleModes, fonts } from './model.js'
+
 function contact(fields) {
   const content=fields.filter(([,text])=>text?.trim()).map(([type,text,key])=>'<span data-target="'+(key||type)+'">'+icon(type)+(key==='site'?printedLink(text):esc(text))+'</span>').join('')
   return content?'<div class="details">'+content+'</div>':''
@@ -158,3 +162,5 @@ function renderSheets(doc, root=$('#sheets')){
   }
   return root.childElementCount
 }
+
+export { renderSheets, blocks, hasContent }

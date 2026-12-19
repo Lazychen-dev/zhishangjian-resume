@@ -1,6 +1,3 @@
-const $ = (selector, root=document) => root.querySelector(selector)
-const $$ = (selector, root=document) => [...root.querySelectorAll(selector)]
-const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const templates = [
   ['classic','经典简约','#2c64dc'],['pure','极简留白','#27364b'],['jade','清新雅致','#098b7c'],
   ['formal','沉稳商务','#234175'],['plain','简洁线条','#8452b8'],['banner','活力橙光','#d56429']
@@ -325,3 +322,5 @@ function roleExample(key){
   data.sections = experienced?[work,project,skills,edu,awards]:intern?[edu,project,work,skills,awards]:[edu,skills,work,project,awards]
   return data
 }
+
+export { templates, palette, fonts, kinds, styleModes, defaults, personal, blankItem, itemLabels, isRepeated, sectionFormat, newKey, makeSection, createDoc, parseDoc, shelf, sampleIssues, catalog, roleExample }

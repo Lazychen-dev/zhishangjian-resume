@@ -8,9 +8,7 @@
 
 ## 快速开始
 
-**先试用**　下载并解压项目，直接用浏览器打开 `index.html`。可以编辑、预览和打印。直接打开文件时，各浏览器保存草稿的方式可能不同，关闭前建议下载 JSON 备份。
-
-**日常使用与开发**　安装 [Node.js](https://nodejs.org/) 20 或更高版本和 Git，在终端运行以下命令。建议安装 Google Chrome，方便直接导出 PDF。
+安装 [Node.js](https://nodejs.org/) 20 或更高版本和 Git，在终端运行以下命令。建议安装 Google Chrome，方便直接导出 PDF。
 
 ```sh
 git clone https://github.com/Lazychen-dev/zhishangjian-resume.git
@@ -20,6 +18,8 @@ npm run dev
 ```
 
 打开 [纸上见首页](http://127.0.0.1:5173/) 即可开始。服务只监听本机地址，使用期间保持终端开启，按 `Ctrl+C` 停止。macOS 用户首次安装依赖后，也可以双击 `启动纸上见.command`。
+
+**离线使用**　运行过 `npm run dev`、`npm start` 或 `npm run build` 后，可以直接用浏览器打开项目根目录的 `index.html`。首次从源码下载时需要先运行 `npm ci` 和 `npm run build`。移动离线版时，请一并保留 `dist/app.js`、根目录的 CSS 和 SVG 文件。各浏览器对本地文件的存储方式可能不同，关闭前建议下载 JSON 备份。
 
 ## 做一份可以投递的简历
 
@@ -54,11 +54,21 @@ npm run dev
 
 ## 参与开发
 
-前端使用原生 HTML、CSS 和 JavaScript，无需构建。修改前端文件后刷新页面即可，修改服务端代码后需重启服务。
+前端采用 Vue 3 单文件组件和组合式 API。Vite 将应用和 Vue 打包为本地脚本，页面运行时无需从 CDN 加载依赖。编辑器预览和 PDF 导出共用同一套 A4 排版逻辑。
+
+| 命令 | 用途 |
+| --- | --- |
+| `npm run dev` | 启动本机服务，监听 Vue 和 JavaScript 文件变化。构建完成后刷新页面即可看到修改。 |
+| `npm start` | 构建一次并启动本机服务。修改服务端代码后需要重启。 |
+| `npm run build` | 生成离线入口所需的 `dist/app.js`。 |
+| `npm test` | 用本机 Chrome 或 Playwright 可用的 Chromium 验证编辑、备份、历史记录、PDF 导出和旧草稿迁移。测试使用独立浏览器环境。 |
 
 | 要修改的部分 | 从这里开始 |
 | --- | --- |
-| 页面、编辑交互与图标 | [index.html](./index.html)、[app.js](./app.js)、[style.css](./style.css)、[icons.js](./icons.js) |
+| 应用入口、导航与页面 | [main.js](./src/main.js)、[App.vue](./src/App.vue)、[Vue 组件](./src/) |
+| 编辑状态、历史与交互 | [useWorkspace.js](./src/useWorkspace.js)、[ResumeEditor.vue](./src/ResumeEditor.vue) |
+| 模板库与个人简历 | [TemplateGallery.vue](./src/TemplateGallery.vue)、[ResumeLibrary.vue](./src/ResumeLibrary.vue) |
+| 界面样式与图标 | [style.css](./style.css)、[icons.js](./icons.js) |
 | 岗位示例、简历结构、导入校验与本地存储 | [model.js](./model.js) |
 | A4 排版、分页与打印样式 | [paper.js](./paper.js)、[paper.css](./paper.css) |
 | 本地 HTTP 服务与 PDF 导出 | [server.js](./server.js) |

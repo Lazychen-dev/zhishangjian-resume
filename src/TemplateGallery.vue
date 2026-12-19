@@ -5,6 +5,8 @@ import { blocks } from '../paper.js'
 import PaperPreview from './PaperPreview.vue'
 import TemplateActions from './TemplateActions.vue'
 import TemplateMode from './TemplateMode.vue'
+import ProfilePage from './ProfilePage.vue'
+import { loadProfile } from './profile.js'
 const { ui } = inject('workspace')
 const filters = [
   '全部',
@@ -32,14 +34,43 @@ const groups = [
 ]
 const saved = history.state || {}
 const fresh = ui.starting && !ui.fromEditor
-const hasContent = !fresh && !!blocks(ui.doc).length
+const hasResume = !ui.starting && !!blocks(ui.doc).length
+const profile = ref(null)
+const editing = ref(false)
+const profileDialog = ref(null)
+function readProfile() {
+  try {
+    profile.value = loadProfile()
+  } catch {
+    profile.value = null
+  }
+}
+readProfile()
 const defaults = { stage: '全部', tag: '全部', query: '', page: 1 }
 const browse = reactive({
   ...defaults,
   ...saved,
   fromEditor: ui.fromEditor,
-  own: hasContent && (saved.own ?? (ui.fromEditor && !ui.starting)),
+  own: !!(hasResume || profile.value) && (saved.own ?? (ui.fromEditor && hasResume)),
+  useProfile: !!profile.value && (!hasResume || (saved.useProfile ?? !ui.fromEditor)),
 })
+const usingProfile = computed(() => browse.own && browse.useProfile && !!profile.value)
+const content = computed(() => usingProfile.value ? profile.value : ui.doc)
+const modeProps = computed(() => ({
+  hasResume, hasProfile: !!profile.value, usingProfile: usingProfile.value,
+}))
+async function editProfile() {
+  editing.value = true
+  await nextTick()
+  profileDialog.value.showModal()
+  profileDialog.value.scrollTop = 0
+}
+function finishProfile() {
+  editing.value = false
+  readProfile()
+  browse.useProfile = !!profile.value
+  browse.own = !!profile.value || (browse.own && hasResume)
+}
 const scroll = ref(null)
 const search = ref(null)
 const pages = reactive({})
@@ -55,11 +86,11 @@ const previews = computed(() =>
       t.key,
       browse.own
         ? {
-            ...ui.doc,
+            ...content.value,
             style: {
-              ...ui.doc.style,
+              ...content.value.style,
               template: t.key,
-              color: t.key === ui.doc.style.template ? ui.doc.style.color : t.color,
+              color: t.key === content.value.style.template ? content.value.style.color : t.color,
             },
           }
         : roleExample(t.key),
@@ -85,9 +116,9 @@ function matchingTemplates() {
   })
 }
 function remember(extra = {}) {
-  const { stage, tag, query, page, own, fromEditor } = browse
+  const { stage, tag, query, page, own, useProfile, fromEditor } = browse
   history.replaceState(
-    { stage, tag, query, page, own, fromEditor, ...extra },
+    { stage, tag, query, page, own, useProfile, fromEditor, ...extra },
     '',
     detail.value ? '#templates/' + detail.value.key : '#templates',
   )
@@ -121,6 +152,8 @@ function keyboard(e) {
 }
 watch(browse, () => {
   remember(detail.value ? { fromList: history.state?.fromList } : {})
+})
+watch(() => [browse.stage, browse.tag, browse.query, browse.page].join('\n'), () => {
   if (scroll.value) scroll.value.scrollTop = 0
 })
 onMounted(() => {
@@ -144,7 +177,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyboard))
           <div class="cat-hero-copy">
             <span class="eyebrow">TEMPLATE LIBRARY</span>
             <h1 tabindex="-1">简历模板库</h1>
-            <p>按求职阶段与岗位方向筛选，支持切换「我的内容」实时对比版式效果。</p>
+            <p>点击「我的内容」填写或使用个人中心的资料，直接对比不同版式。</p>
           </div>
           <label class="cat-search">
             <Icon name="search" />
@@ -200,7 +233,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyboard))
           >
             清空筛选
           </button>
-          <TemplateMode v-model="browse.own" :available="hasContent" />
+          <TemplateMode v-model="browse.own" v-bind="modeProps" @edit="editProfile"
+            @switch-source="browse.useProfile = !browse.useProfile" />
         </div>
         <div class="cat-grid">
           <article v-for="t in batch" :key="t.key" class="cat-card" :style="{ '--tone': t.color }">
@@ -229,7 +263,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyboard))
                 <i></i><span>{{ t.layout }}</span>
               </div>
               <p>{{ t.description }}</p>
-              <TemplateActions :item="t" :own="browse.own" :fresh="fresh" />
+              <TemplateActions :item="t" :own="browse.own" :fresh="fresh"
+                :profile-preview="usingProfile ? previews[t.key] : null" />
             </div>
           </article>
           <div v-if="!matches.length" class="cat-empty">
@@ -314,12 +349,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyboard))
               ><span v-for="tag in detail.tags.slice(0, 3)" :key="tag">{{ tag }}</span>
             </div>
             <p>{{ detail.description }}</p>
-            <TemplateMode v-model="browse.own" :available="hasContent" />
+            <TemplateMode v-model="browse.own" v-bind="modeProps" @edit="editProfile"
+              @switch-source="browse.useProfile = !browse.useProfile" />
             <div class="layout-caption">
               <i></i><span>{{ detail.layout }} · A4 · {{ pages[detail.key] || 1 }} 页</span>
             </div>
-            <TemplateActions :item="detail" :own="browse.own" :fresh="fresh" />
-            <small>{{
+            <TemplateActions :item="detail" :own="browse.own" :fresh="fresh"
+              :profile-preview="usingProfile ? previews[detail.key] : null" />
+            <small v-if="usingProfile">用个人中心的资料新建一份简历，之后可以独立编辑。</small>
+            <small v-else>{{
               fresh
                 ? '从空白新建仅使用模板版式。用示例新建会带入示例内容，投递前请按实际情况修改。'
                 : '只换版式会保留当前文字和照片，可撤销。用示例新建会单独保存一份简历。'
@@ -328,5 +366,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyboard))
         </div>
       </div>
     </div>
+    <dialog ref="profileDialog" class="cat-profile-dialog" aria-label="填写我的内容" @close="finishProfile">
+      <ProfilePage v-if="editing" in-gallery @finish="profileDialog.close()" />
+    </dialog>
   </div>
 </template>

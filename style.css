@@ -1248,11 +1248,35 @@ dialog.builder{width:min(868px,94vw);padding:26px 28px 22px;max-height:92dvh}
 }
 
 .cat-body{padding-bottom:36px}
-.cat-count{gap:14px;padding:22px 0 18px}
+.cat-count{gap:14px;padding:22px 0 18px;flex-wrap:wrap}
 .cat-count strong{font-weight:500;font-size:14px;color:var(--text)}
 .cat-count strong b{color:var(--ink);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 .cat-count .link{color:var(--blue)}
 .cat-count .cat-modes{margin-left:auto}
+.cat-content-source,.cat-content-source span{display:flex;align-items:center;gap:6px}
+.cat-content-source{gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--text)}
+.cat-content-source .link{font-size:12.5px;gap:4px;color:var(--blue)}
+.cat-compare .cat-content-source{grid-column:1/-1;justify-content:space-between;gap:7px}
+dialog.cat-profile-dialog{width:min(1120px,95vw);padding:0;background:var(--surface-warm);overscroll-behavior:contain}
+.cat-profile-dialog #profile>.home-width{width:calc(100% - 48px);padding:0 0 24px}
+.cat-profile-dialog .profile-head{position:sticky;top:0;z-index:2;background:var(--surface-warm);padding:18px 0;margin-bottom:0}
+.cat-profile-dialog .profile-head h1{font-size:22px}
+.cat-profile-dialog .profile-save{margin-left:auto}
+.cat-profile-dialog .profile-aside{top:100px}
+.cat-profile-dialog .profile-head .btn{margin-left:8px}
+@media(max-width:800px){
+  .cat-profile-dialog #profile>.home-width{width:calc(100% - 24px)}
+  .cat-profile-dialog .profile-head{display:grid;grid-template-columns:1fr auto;gap:5px;padding:12px 0}
+  .cat-profile-dialog .profile-head p{display:none}
+  .cat-profile-dialog .profile-head .btn{grid-column:2;grid-row:1/3}
+  .cat-profile-dialog .profile-save{margin:0;font-size:12px}
+  .cat-count .cat-content-source{width:100%;justify-content:flex-end}
+}
+@media(max-width:480px){
+  .cat-count .cat-modes button,.cat-compare .cat-modes button{padding-inline:8px}
+  .cat-count .cat-content-source{justify-content:space-between;gap:6px}
+  .cat-count .cat-content-source .link{font-size:12px}
+}
 
 .cat-modes{border-radius:10px;padding:3px;background:var(--surface-muted);border:1px solid var(--stroke);gap:3px}
 .cat-modes button{padding:5px 14px;font-size:12.5px;font-weight:550;color:var(--muted);border-radius:7px;flex:1}

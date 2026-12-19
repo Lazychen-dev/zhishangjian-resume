@@ -4,6 +4,9 @@ import { personal } from '../model.js'
 import { blankProfile, hasProfile, loadProfile, saveProfile } from './profile.js'
 import { resizePhoto } from './photo.js'
 
+defineProps({ inGallery: Boolean })
+const emit = defineEmits(['finish'])
+
 const doc = ref(blankProfile())
 const saved = ref(false)
 const error = ref('')
@@ -65,17 +68,21 @@ function reset() {
 </script>
 
 <template>
-  <div id="profile" role="main" aria-labelledby="profile-title">
+  <div id="profile" :role="inGallery ? 'region' : 'main'" aria-labelledby="profile-title">
     <div class="home-width">
       <div class="profile-head">
         <div>
-          <h1 id="profile-title">个人中心</h1>
-          <p>把常用信息和经历保存在这里，制作不同岗位的简历时直接复用。</p>
+          <h1 id="profile-title">{{ inGallery ? '我的内容' : '个人中心' }}</h1>
+          <p v-if="inGallery">这里与个人中心共用一份资料。填写任意一项就能试排。</p>
+          <p v-else>把常用信息和经历保存在这里，制作不同岗位的简历时直接复用。</p>
         </div>
         <div class="profile-save" role="status">
           <template v-if="error">{{ error }}<button class="link" @click="persist">重试</button></template>
           <template v-else><Icon :name="saved ? 'check' : 'shield'" :size="16" />{{ saved ? '已保存到当前浏览器' : '自动保存到当前浏览器' }}</template>
         </div>
+        <button v-if="inGallery" class="btn blue" :disabled="uploading" @click="emit('finish')">
+          {{ saved ? '完成并试排' : '返回模板库' }}
+        </button>
       </div>
       <div class="profile-grid">
         <div class="profile-fields">
@@ -132,13 +139,18 @@ function reset() {
               </div>
             </div>
             <p role="alert" v-if="photoError">{{ photoError }}</p>
-            <div class="profile-access">
+            <div v-if="inGallery" class="profile-access">
+              <h3><Icon name="layers" :size="16" />用这份资料试排</h3>
+              <p>完成后可查看不同模板的排版。选中喜欢的版式，点击「用我的内容新建」即可单独编辑。</p>
+            </div>
+            <div v-else class="profile-access">
               <h3><Icon name="sparkles" :size="16" />内置 AI 可读取</h3>
               <p>求职意向、所在城市、工作经验、教育背景及经历与技能。开始生成时才会提供给所选模型。</p>
               <h3><Icon name="shield" :size="16" />仅在本机填写</h3>
               <p>姓名、手机、邮箱、照片和更多信息会直接填入简历。请避免在经历正文重复填写联系方式。</p>
             </div>
-            <a v-if="saved && !uploading" href="#agent" class="btn blue">用我的资料制作简历<Icon name="arrow" /></a>
+            <button v-if="inGallery" class="btn" :disabled="uploading" @click="emit('finish')">返回模板库</button>
+            <a v-else-if="saved && !uploading" href="#agent" class="btn blue">用我的资料制作简历<Icon name="arrow" /></a>
             <p v-else-if="!error" class="profile-hint">填写资料后即可前往 AI 工作台</p>
           </section>
           <button v-if="saved" class="profile-clear" :disabled="uploading" @click="reset"><Icon name="trash" :size="14" />清空个人资料</button>

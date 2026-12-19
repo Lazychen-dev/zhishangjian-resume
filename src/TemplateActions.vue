@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject } from 'vue'
-const props = defineProps({ item: Object, own: Boolean, fresh: Boolean })
+const props = defineProps({ item: Object, own: Boolean, fresh: Boolean, profilePreview: Object })
 const { ui, actions } = inject('workspace')
 const current = computed(() => !props.fresh && ui.doc.style.template === props.item.key)
 </script>
@@ -17,6 +17,16 @@ const current = computed(() => !props.fresh && ui.doc.style.template === props.i
       用示例新建<Icon name="arrow" :size="15" />
     </button>
     <button
+      v-if="profilePreview"
+      class="btn blue"
+      data-act="useProfile"
+      :data-key="item.key"
+      @click="actions.useProfile(profilePreview, item)"
+    >
+      用我的内容新建
+    </button>
+    <button
+      v-else
       class="btn"
       :class="{ blue: own }"
       :data-act="fresh ? 'blankTemplate' : 'applyLayout'"

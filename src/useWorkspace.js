@@ -1111,6 +1111,11 @@ export function useWorkspace() {
     blankTemplate(t) {
       loadFile(blankStructure(roleExample(t.key)))
     },
+    useProfile(preview, t) {
+      const next = parseDoc(preview)
+      next.title = (next.person.name.trim() || '我的简历').slice(0, 26) + ' · ' + t.layout
+      loadFile(next)
+    },
     useExample(t) {
       loadFile(roleExample(t.key))
     },
